@@ -232,3 +232,11 @@ def test_scan_upload_fail_closed_when_server_down(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_REF_NAME", "main")
     rc = scan.main(["--root", str(tmp_path), "--out", str(tmp_path / "o"), "--tools", "secureflow-iac"])
     assert rc == 2
+
+
+def test_iac_only_request_does_not_pull_in_semgrep(tmp_path, monkeypatch):
+    """`--tools secureflow-iac` must stay IaC-only even without Python code and without semgrep installed (CI runners)."""
+    monkeypatch.setattr(scan.shutil, "which", lambda b: None)
+    write(tmp_path, "Dockerfile", "FROM python:3.12-slim\nUSER a\nHEALTHCHECK CMD true\n")
+    rc = scan.main(["--root", str(tmp_path), "--out", str(tmp_path / "out"), "--tools", "secureflow-iac", "--no-upload"])
+    assert rc == 0

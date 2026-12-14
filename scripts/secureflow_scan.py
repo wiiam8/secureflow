@@ -139,11 +139,12 @@ def main(argv=None) -> int:
 
     if not has_python:
         # Not applicable, not a failure: the server swaps them for semgrep when no Python is present.
-        for t in ("bandit", "pip-audit"):
-            if t in wanted:
-                log(f"{t}: not applicable (no Python code detected), skipped")
+        dropped = [t for t in ("bandit", "pip-audit") if t in wanted]
+        for t in dropped:
+            log(f"{t}: not applicable (no Python code detected), skipped")
         wanted = [t for t in wanted if t not in ("bandit", "pip-audit")]
-        if "semgrep" not in wanted:
+        # Semgrep replaces the Python-only scanners, but only when they were asked for: `--tools secureflow-iac` stays IaC-only.
+        if dropped and "semgrep" not in wanted:
             wanted.append("semgrep")
     for tool in wanted:
         path = os.path.join(out, f"{tool}.json")

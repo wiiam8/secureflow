@@ -101,6 +101,7 @@ def main(argv=None) -> int:
     p.add_argument("--semgrep-config", action="append", default=None, help="semgrep ruleset or rules file, repeatable (default: bundled offline rules; e.g. p/python needs network)")
     p.add_argument("--timeout", type=int, default=900, help="per-tool timeout, seconds")
     p.add_argument("--no-upload", action="store_true", help="scan only; do not contact SecureFlow")
+    p.add_argument("--web-scan", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--url", default=os.environ.get("SECUREFLOW_URL", ""))
     p.add_argument("--commit"), p.add_argument("--branch"), p.add_argument("--run-id"), p.add_argument("--run-attempt")
     args = p.parse_args(argv)
@@ -117,6 +118,15 @@ def main(argv=None) -> int:
         return secureflow_ci.EXIT_ERROR
 
     reports, versions, metas, failures = [], {}, {}, []
+    try:
+        import secureflow_inventory
+        inventory = secureflow_inventory.scan(root, excludes)
+    except Exception as exc:  # noqa: BLE001 - inventory is advisory, never fatal
+        log(f"inventory: skipped ({exc.__class__.__name__})")
+        inventory = None
+    has_python = inventory is None or inventory["total_files"] == 0 or "python" in {k.lower() for k in inventory["languages"]}
+    if inventory:
+        log("detected: " + (", ".join(f"{k} ({v['files']})" for k, v in sorted(inventory["languages"].items(), key=lambda kv: -kv[1]["files"])) or "no source files"))
     ex_csv = ",".join(sorted(excludes))
 
     def installed(binary, tool):
@@ -127,6 +137,15 @@ def main(argv=None) -> int:
             failures.append(f"{tool}: requested but not installed")
         return False
 
+    if not has_python:
+        # Not applicable, not a failure: the server swaps them for semgrep when no Python is present.
+        dropped = [t for t in ("bandit", "pip-audit") if t in wanted]
+        for t in dropped:
+            log(f"{t}: not applicable (no Python code detected), skipped")
+        wanted = [t for t in wanted if t not in ("bandit", "pip-audit")]
+        # Semgrep replaces the Python-only scanners, but only when they were asked for: `--tools secureflow-iac` stays IaC-only.
+        if dropped and "semgrep" not in wanted:
+            wanted.append("semgrep")
     for tool in wanted:
         path = os.path.join(out, f"{tool}.json")
         if os.path.exists(path):
@@ -136,7 +155,7 @@ def main(argv=None) -> int:
             versions[tool] = version_of(["bandit", "--version"])
             metas[tool] = {"files_scanned": count_files(root, (".py",), excludes), "target": os.path.basename(root), "command": "bandit -r . -f json"}
         elif tool == "semgrep" and installed("semgrep", tool):
-            cfgs = args.semgrep_config or [os.path.join(HERE, "secureflow-semgrep-rules.yml")]
+            cfgs = args.semgrep_config or [os.path.join(HERE, "secureflow-semgrep-rules.yml"), os.path.join(HERE, "secureflow-semgrep-rules-multi.yml")]
             cmd = ["semgrep", "scan", "--json", "--output", path, "--metrics=off", "--quiet", "--disable-version-check"]
             for c in cfgs:
                 cmd += ["--config", c]
@@ -152,6 +171,11 @@ def main(argv=None) -> int:
                 if explicit:
                     failures.append("pip-audit: requested but no requirements file found")
                 continue
+            if args.web_scan and not all_pinned(reqs):
+                # pip-audit would resolve (= install, i.e. run build scripts of) untrusted packages: refuse on the server.
+                log("pip-audit: requirements are not fully pinned; not resolved on the server (pin with == to audit them)")
+                failures.append("pip-audit: requirements are not fully pinned (pin with == to audit them)")
+                continue
             cmd = ["pip-audit", "-f", "json", "-o", path]
             if all_pinned(reqs):
                 cmd += ["--no-deps", "--disable-pip"]
@@ -161,23 +185,30 @@ def main(argv=None) -> int:
             versions[tool] = version_of(["pip-audit", "--version"]).replace("pip-audit", "").strip()
             metas[tool] = {"files_scanned": len(reqs), "target": ", ".join(os.path.relpath(r, root) for r in reqs)[:200], "command": "pip-audit -r requirements*.txt"}
         elif tool == "gitleaks" and installed("gitleaks", tool):
-            cmd = ["gitleaks", "detect", "--source", ".", "--report-format", "json", "--report-path", path, "--redact", "--exit-code", "0", "--no-banner"]
+            cmd = ["gitleaks", "detect", "--source", ".", "--report-format", "json", "--report-path", path, "--exit-code", "0", "--no-banner"]
+            # Web workers write the raw report only inside a tmpfs workspace, then HMAC/redact
+            # it before ingestion. CI/local scans keep Gitleaks' built-in redaction enabled.
+            if not args.web_scan:
+                cmd.append("--redact")
             if not os.path.isdir(os.path.join(root, ".git")):
                 cmd.append("--no-git")
             ok, dur, note = run_tool(tool, cmd, path, args.timeout, cwd=root)
             versions[tool] = version_of(["gitleaks", "version"])
             metas[tool] = {"target": os.path.basename(root), "command": "gitleaks detect --redact"}
         elif tool == "trivy":
-            if not args.image:
-                log("trivy: no --image given, skipped" + (" (requested explicitly: error)" if explicit else ""))
-                if explicit:
-                    failures.append("trivy: requested but --image was not given")
-                continue
             if not installed("trivy", tool):
                 continue
-            ok, dur, note = run_tool(tool, ["trivy", "image", "--format", "json", "--output", path, "--scanners", "vuln", "--quiet", args.image], path, args.timeout)
+            if args.image:
+                cmd = ["trivy", "image", "--format", "json", "--output", path, "--scanners", "vuln", "--quiet", args.image]
+                target, command = args.image[:200], "trivy image --scanners vuln"
+            else:
+                # A web repository scan must not build or execute an untrusted Dockerfile.
+                # Trivy filesystem mode inspects checked-out manifests and configuration only.
+                cmd = ["trivy", "fs", "--format", "json", "--output", path, "--scanners", "vuln", "--quiet", root]
+                target, command = os.path.basename(root), "trivy fs --scanners vuln"
+            ok, dur, note = run_tool(tool, cmd, path, args.timeout)
             versions[tool] = version_of(["trivy", "--version"]).replace("Version:", "").strip()
-            metas[tool] = {"target": args.image[:200], "command": "trivy image --scanners vuln"}
+            metas[tool] = {"target": target, "command": command}
         elif tool == "secureflow-iac":
             t0 = time.time()
             try:
@@ -197,10 +228,24 @@ def main(argv=None) -> int:
             reports.append(f"{tool}={path}")
             log(f"{tool}: done in {dur:.1f}s")
         else:
-            log(f"{tool}: FAILED - {note}")
-            failures.append(note)
+            log(f"{tool}: FAILED" if args.web_scan else f"{tool}: FAILED - {note}")
+            failures.append(f"{tool}: scanner failed to produce a valid report" if args.web_scan else note)
 
     meta_path = os.path.join(out, "meta.json")
+    if inventory:
+        metas["_inventory"] = inventory
+    for scanner, version in versions.items():
+        if version:
+            metas.setdefault(scanner, {})["version"] = version
+    # Keep partial results usable by web workers: failed tools become explicit fail-closed
+    # client errors instead of discarding successful scanner reports. CI readers ignore this key.
+    metas["_client_errors"] = [
+        {
+            "scanner": failure.split(":", 1)[0].strip().split()[0][:40],
+            "error": (f"{failure.split(':', 1)[0].strip().split()[0]} scanner failed" if args.web_scan else failure[:500]),
+        }
+        for failure in failures
+    ]
     with open(meta_path, "w", encoding="utf-8") as fh:
         json.dump(metas, fh, indent=2)
 

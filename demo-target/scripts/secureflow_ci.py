@@ -92,9 +92,26 @@ def load_meta(path):
         return {}
     out = {}
     for scanner, m in (raw.items() if isinstance(raw, dict) else []):
+        if str(scanner).startswith("_"):
+            continue  # reserved keys (_client_errors, _inventory)
         if isinstance(m, dict):
             out[str(scanner).lower()] = {k: v for k, v in m.items() if k in META_KEYS and isinstance(v, META_KEYS[k]) and not isinstance(v, bool)}
     return out
+
+
+def load_inventory(path):
+    """Technology inventory (languages, ecosystems, manifests) written by secureflow_scan.py. Optional, never fatal."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            inv = json.load(fh).get("_inventory")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(inv, dict) or not isinstance(inv.get("languages"), dict):
+        return None
+    langs = {str(k)[:40]: {"files": int(v.get("files", 0)), "lines": int(v.get("lines", 0))}
+             for k, v in list(inv["languages"].items())[:40] if isinstance(v, dict)}
+    return {"languages": langs, "ecosystems": [str(x)[:40] for x in inv.get("ecosystems", [])[:30]],
+            "manifests": [str(x)[:200] for x in inv.get("manifests", [])[:50]], "total_files": int(inv.get("total_files", 0))}
 
 
 def build_payload(args, token: str) -> dict:
@@ -114,6 +131,10 @@ def build_payload(args, token: str) -> dict:
         payload["ci_run_url"] = f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}"
     versions = dict(v.split("=", 1) for v in (args.version or []) if "=" in v)
     metas = load_meta(getattr(args, "meta_file", None))
+    if getattr(args, "meta_file", None):
+        inv = load_inventory(args.meta_file)
+        if inv:
+            payload["inventory"] = inv
 
     for spec in args.report:
         if "=" not in spec:
@@ -173,6 +194,10 @@ def github_summary(result: dict) -> None:
         lines.append("")
     for r in (result.get("reasons") or [])[:25]:
         lines.append(f"- {r.get('message')}")
+    recs = result.get("recommendations") or []
+    if recs:
+        lines += ["", "**Recommended next actions**", ""]
+        lines += [f"{i}. `{r.get('priority')}` {r.get('title')} · effort {r.get('effort')}" for i, r in enumerate(recs[:5], 1)]
     if result.get("dashboard_url"):
         lines += ["", f"[Open in SecureFlow]({result['dashboard_url']})"]
     try:
@@ -222,6 +247,11 @@ def main(argv=None) -> int:
     log(f"Decision: {decision}" + (" (replay of an earlier evaluation)" if result.get("replay") else ""))
     for r in (result.get("reasons") or [])[:25]:
         log(f"  - {r.get('message')}")
+    recs = result.get("recommendations") or []
+    if recs and decision != "PASS":
+        log("AI advisor - top actions:")
+        for r in recs[:5]:
+            log(f"  {r.get('priority')} {r.get('title')} (effort {r.get('effort')})")
     if result.get("dashboard_url"):
         log(f"Details: {result['dashboard_url']}")
     github_summary(result)

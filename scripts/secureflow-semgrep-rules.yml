@@ -1,0 +1,114 @@
+# SecureFlow's bundled Semgrep rules: work offline (no registry), Python / Flask / Docker focus.
+rules:
+  - id: secureflow.python.subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: subprocess called with shell=True. Build the argument list instead and never pass user input to a shell.
+    metadata: {cwe: "CWE-78", confidence: HIGH}
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$F(..., shell=True, ...)
+  - id: secureflow.python.os-system
+    languages: [python]
+    severity: ERROR
+    message: os.system / os.popen run a shell command. Use subprocess with an argument list.
+    metadata: {cwe: "CWE-78", confidence: MEDIUM}
+    pattern-either:
+      - pattern: os.system($X)
+      - pattern: os.popen($X)
+  - id: secureflow.python.eval-exec
+    languages: [python]
+    severity: ERROR
+    message: eval()/exec() on dynamic data allows arbitrary code execution.
+    metadata: {cwe: "CWE-95", confidence: HIGH}
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: exec($X)
+      - pattern-not: eval("...")
+      - pattern-not: exec("...")
+  - id: secureflow.python.pickle-load
+    languages: [python]
+    severity: ERROR
+    message: Unpickling untrusted data can execute arbitrary code. Use JSON or a safe format.
+    metadata: {cwe: "CWE-502", confidence: HIGH}
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: cPickle.loads(...)
+  - id: secureflow.python.yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load without SafeLoader can construct arbitrary objects. Use yaml.safe_load.
+    metadata: {cwe: "CWE-502", confidence: HIGH}
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader)
+      - pattern-not: yaml.load(..., Loader=SafeLoader)
+      - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader)
+  - id: secureflow.python.requests-verify-false
+    languages: [python]
+    severity: WARNING
+    message: TLS certificate verification is disabled (verify=False).
+    metadata: {cwe: "CWE-295", confidence: HIGH}
+    pattern: requests.$M(..., verify=False, ...)
+  - id: secureflow.python.weak-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5/SHA1 are broken for security purposes. Use SHA-256+ (and Argon2/bcrypt for passwords).
+    metadata: {cwe: "CWE-327", confidence: MEDIUM}
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+  - id: secureflow.flask.debug-true
+    languages: [python]
+    severity: ERROR
+    message: Flask debug mode exposes the Werkzeug debugger, which allows remote code execution.
+    metadata: {cwe: "CWE-489", confidence: HIGH}
+    pattern-either:
+      - pattern: $APP.run(..., debug=True, ...)
+      - pattern: $APP.debug = True
+  - id: secureflow.flask.bind-all-interfaces
+    languages: [python]
+    severity: INFO
+    message: Server binds to 0.0.0.0. Make sure it is behind a reverse proxy/firewall.
+    metadata: {cwe: "CWE-668", confidence: LOW}
+    pattern: $APP.run(..., host="0.0.0.0", ...)
+  - id: secureflow.flask.render-template-string
+    languages: [python]
+    severity: ERROR
+    message: render_template_string with dynamic input leads to server-side template injection.
+    metadata: {cwe: "CWE-1336", confidence: MEDIUM}
+    patterns:
+      - pattern: render_template_string($X, ...)
+      - pattern-not: render_template_string("...", ...)
+  - id: secureflow.python.sql-string-building
+    languages: [python]
+    severity: ERROR
+    message: SQL built with string formatting/concatenation. Use parameterised queries.
+    metadata: {cwe: "CWE-89", confidence: MEDIUM}
+    pattern-either:
+      - pattern: $C.execute(f"...")
+      - pattern: $C.execute("..." % ...)
+      - pattern: $C.execute("..." + ...)
+      - pattern: $C.execute("...".format(...))
+  - id: secureflow.python.tempfile-mktemp
+    languages: [python]
+    severity: WARNING
+    message: tempfile.mktemp is racy. Use NamedTemporaryFile or mkstemp.
+    metadata: {cwe: "CWE-377", confidence: HIGH}
+    pattern: tempfile.mktemp(...)
+  - id: secureflow.python.jwt-no-verify
+    languages: [python]
+    severity: ERROR
+    message: JWT signature verification is disabled.
+    metadata: {cwe: "CWE-347", confidence: HIGH}
+    pattern-either:
+      - pattern: jwt.decode(..., verify=False, ...)
+      - pattern: 'jwt.decode(..., options={"verify_signature": False}, ...)'
+  - id: secureflow.python.assert-for-security
+    languages: [python]
+    severity: INFO
+    message: assert statements are removed with python -O; do not use them for access control.
+    metadata: {cwe: "CWE-617", confidence: LOW}
+    pattern: assert current_user.$X

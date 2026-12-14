@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}About{% endblock %}
+{% block page %}
+<main class="container-xl pb-5">
+<section class="bento-hero reveal">
+  <div class="eyebrow-pill"><span class="dot-live"></span> ENSA Marrakech · PFS 2026-27</div>
+  <h1>Secure every release.<br><span class="accent">Anticipate every incident.</span></h1>
+  <p class="lead-sm">SecureFlow turns scanner output into one explainable decision, tells you what to fix first with AI-assisted recommendations, forecasts where incidents will come from and keeps the business running.</p>
+  <div class="d-flex gap-2 justify-content-center flex-wrap"><a class="btn btn-primary btn-lg" href="{{ '/' if user else '/login' }}">Get started →</a><a class="btn btn-outline-light btn-lg" href="#features">See features</a></div>
+</section>
+
+<div class="row g-3 mb-2">
+  <div class="col-md-4"><div class="card bento kpi reveal"><div class="card-body"><div class="kicker">Scanners orchestrated</div><div class="kpi-num" data-count="6">6</div><div class="kpi-sub">Bandit · Semgrep · pip-audit · Gitleaks · Trivy · IaC</div></div></div></div>
+  <div class="col-md-4"><div class="card bento kpi reveal"><div class="card-body"><div class="kicker">Languages covered</div><div class="kpi-num" data-count="7">7</div><div class="kpi-sub">Python, JS/TS, Java, Go, PHP, Ruby, C#</div></div></div></div>
+  <div class="col-md-4"><div class="card bento kpi reveal"><div class="card-body"><div class="kicker">On any error</div><div class="kpi-num lvl-Critical">BLOCK</div><div class="kpi-sub">fail-closed: never a silent PASS</div></div></div></div>
+</div>
+
+<div class="section-title" id="features"><div class="kicker">Built for modern teams</div><h2>Everything you need to turn findings into <span class="accent">decisions</span></h2><p>One platform from commit to continuity.</p></div>
+<div class="bento-grid">
+  <div class="tile wide reveal"><div class="ico">⛨</div><h3>Explainable PASS / WARN / BLOCK</h3><p>Versioned policy, risk R = S × C × E, every verdict traceable to the rule and finding that caused it. Pipelines fail on BLOCK (exit 1) and on integration errors (exit 2).</p></div>
+  <div class="tile gold reveal"><div class="ico">✦</div><h3>AI recommendations</h3><p>For every scan: ranked actions with effort, a proven path to green, and an optional LLM narrative that never sees your code or secrets.</p></div>
+  <div class="tile gold reveal"><div class="ico">⌁</div><h3>Incident anticipation</h3><p>Explainable 0-100 index, exposure forecast at +7/+14/+30 days, SLA breach alerts and MITRE ATT&amp;CK scenarios.</p></div>
+  <div class="tile wide reveal"><div class="ico">♻</div><h3>Business continuity</h3><p>Criticality tiers, RTO/RPO, readiness score, generated incident playbooks and mapping to ISO 22301 and ISO 27001 A.5.29-A.5.30.</p></div>
+  <div class="tile half reveal"><div class="ico">⌘</div><h3>Any language, any project</h3><p>Inventory detects languages and manifests, applies the right scanners and replaces Python-only checks by Semgrep when needed. No CI? Upload a ZIP.</p></div>
+  <div class="tile half reveal"><div class="ico">🔒</div><h3>Secrets never stored</h3><p>Only a fingerprint and a location are kept. Values are never saved, displayed or sent to any AI service.</p></div>
+</div>
+
+<div class="section-title" id="how"><div class="kicker">The process</div><h2>Fast, clear, <span class="accent">done</span></h2></div>
+<div class="steps-row">
+  <div class="s reveal"><b>Commit</b><span>GitHub Actions (or an upload) triggers the scanners in CI.</span></div>
+  <div class="s reveal"><b>Normalise</b><span>Every report becomes one finding model with a stable fingerprint.</span></div>
+  <div class="s reveal"><b>Score &amp; decide</b><span>Risk scoring and your policy produce PASS, WARN or BLOCK.</span></div>
+  <div class="s reveal"><b>Advise</b><span>Ranked fixes, path to green, forecast and playbooks.</span></div>
+  <div class="s reveal"><b>Prove</b><span>Evidence pack, SARIF, CSV and ISO / NIST control mapping.</span></div>
+</div>
+
+<div class="section-title"><div class="kicker">Roles</div><h2>The right access for <span class="accent">every role</span></h2></div>
+<div class="pill-plans">
+  <div class="plan reveal"><div class="kicker">Developer</div><div class="price">Fix</div><ul><li>See own projects</li><li>AI fixes per run</li><li>Flag findings for review</li></ul></div>
+  <div class="plan hot reveal"><div class="kicker">Security officer</div><div class="price">Govern</div><ul><li>All projects</li><li>Edit policy, accept risk with expiry</li><li>Forecast, continuity, server scans</li></ul></div>
+  <div class="plan reveal"><div class="kicker">Administrator</div><div class="price">Control</div><ul><li>Users and members</li><li>Tokens and audit trail</li><li>Everything above</li></ul></div>
+</div>
+
+<div class="section-title" id="faq"><div class="kicker">FAQ</div><h2>Questions? We have <span class="accent">answers</span></h2></div>
+<div class="faq faq-narrow">
+  <details open><summary>Do the scanners run on SecureFlow's server?</summary><p>No. They run in your CI (or on a throw-away worker for uploaded projects). SecureFlow only receives reports, normalises them and decides.</p></details>
+  <details><summary>What happens if the API is down or a report is missing?</summary><p>The pipeline fails closed with exit code 2. An error is never treated as PASS.</p></details>
+  <details><summary>Is my code or are my secrets sent to an AI?</summary><p>No. The expert system is deterministic and offline. The optional LLM only receives counts, severities, categories and package names, never code, secret values or paths.</p></details>
+  <details><summary>Does it claim ISO 22301 or ISO 27001 compliance?</summary><p>No. It produces evidence that supports controls. Certification remains an organisational process.</p></details>
+</div>
+<div class="cta-band reveal"><h2>Ready to decide before you ship?</h2><p class="muted">Sign in and scan your first project.</p><a class="btn btn-primary btn-lg" href="{{ '/' if user else '/login' }}">Get started →</a></div>
+</main>
+<footer><span>SecureFlow</span><span class="sep">&#9670;</span><span>fail-closed DevSecOps decision layer</span><span class="sep">&#9670;</span><span>ENSA Marrakech PFS 2026-27</span></footer>
+{% endblock %}

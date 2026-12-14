@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Resilience · {{ project.name }}{% endblock %}
+{% block content %}
+{{ m.project_nav(project, 'outlook', user) }}
+<script type="application/json" id="chart-data">{{ chart_json|safe }}</script>
+<section class="bento-hero reveal">
+  <div class="eyebrow-pill"><span class="dot-live"></span> Incident anticipation · Business continuity</div>
+  <h1>See the incident<br><span class="accent">before it happens.</span></h1>
+  <p class="lead-sm">An explainable index built from your scan history, with the continuity plan to match the service's business criticality.</p>
+</section>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-6 col-lg-3"><div class="card bento kpi reveal"><div class="card-body"><div class="kicker">Incident-likelihood index</div>
+    <div class="kpi-num lvl-{{ fc.level }}" data-count="{{ fc.index }}">{{ fc.index }}</div><div class="kpi-sub">{{ fc.level }} · /100 · business tier {{ fc.criticality }} → <strong>{{ fc.rating }}</strong></div></div></div></div>
+  <div class="col-md-6 col-lg-3"><div class="card bento kpi reveal"><div class="card-body"><div class="kicker">Continuity readiness</div>
+    <div class="kpi-num lvl-{{ co.level|replace(' ','') }}" data-count="{{ co.score }}">{{ co.score }}</div><div class="kpi-sub">{{ co.level }} · /100 · {{ co.tier }}</div></div></div></div>
+  <div class="col-md-6 col-lg-3"><div class="card bento kpi reveal"><div class="card-body"><div class="kicker">Exposure in 14 days</div>
+    <div class="kpi-num">{% if fc.projection.insufficient %}—{% else %}{{ '%+d'|format(fc.growth14) }}%{% endif %}</div><div class="kpi-sub">{% if fc.projection.insufficient %}needs 3+ runs{% else %}{{ fc.current_exposure }} now · trend {{ fc.projection.slope_per_day }}/day{% endif %}</div></div></div></div>
+  <div class="col-md-6 col-lg-3"><div class="card bento kpi reveal"><div class="card-body"><div class="kicker">Recovery objectives</div>
+    <div class="kpi-num">{{ co.rto }}h<span class="kpi-small"> RTO</span></div><div class="kpi-sub">RPO {{ co.rpo }}h · owner {{ co.owner or 'not set' }}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-8"><div class="card bento h-100 reveal"><div class="card-body"><div class="kicker">Exposure trend and projection</div>
+    <div class="chart-box tall">{% if fc.series %}<canvas id="chart-forecast"></canvas>{% else %}<span class="muted">No run yet.</span>{% endif %}</div>
+    <div class="muted small">Exposure = sum of risk scores of open, non-excepted findings. Dashed line: least-squares projection (+7 / +14 / +30 days){% if fc.projection.insufficient %}; shown flat until 3 runs exist{% endif %}.</div></div></div></div>
+  <div class="col-lg-4"><div class="card bento h-100 reveal"><div class="card-body"><div class="kicker">Why this index</div>
+    {% for f in fc.factors %}<div class="factor"><span class="pts {{ 'neg' if f.points < 0 }}">{{ '%+d'|format(f.points) }}</span><div><div class="fw-semibold small">{{ f.label }}</div><div class="muted small">{{ f.why }}</div></div></div>
+    {% else %}<div class="muted">No risk factor active.</div>{% endfor %}</div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card bento h-100 reveal"><div class="card-body"><div class="kicker">Early warnings</div>
+    {% for w in fc.warnings %}<div class="warn warn-{{ w.level }}">{{ w.text }}</div>{% else %}<div class="muted">No warning.</div>{% endfor %}
+    <div class="kicker mt-3">Deadlines (SLA)</div>
+    <div class="sla-grid">
+      <div><strong>{{ fc.sla.overdue|length }}</strong><span>overdue</span></div><div><strong>{{ fc.sla.d7|length }}</strong><span>≤ 7 days</span></div>
+      <div><strong>{{ fc.sla.d14|length }}</strong><span>≤ 14 days</span></div><div><strong>{{ fc.sla.d30|length }}</strong><span>≤ 30 days</span></div></div>
+  </div></div></div>
+  <div class="col-lg-6"><div class="card bento h-100 reveal"><div class="card-body"><div class="kicker">Likely incident scenarios (MITRE ATT&amp;CK)</div>
+    {% for s in fc.scenarios %}<div class="scn"><div class="d-flex justify-content-between"><span class="fw-semibold">{{ s.scenario }}</span><span class="mono small">{{ s.technique }}</span></div>
+      <div class="muted small">{{ s.impact }}</div>
+      <div class="bar-row"><span class="bar-label">Exposure</span><span class="bar-track"><span class="bar-fill" data-w="{{ s.likelihood }}"></span></span><span>{{ s.likelihood }}</span></div>
+      <div class="small muted">Evidence: {{ s.evidence|join(' · ') }}</div></div>
+    {% else %}<div class="muted">No open finding maps to an attack scenario.</div>{% endfor %}
+  </div></div></div>
+</div>
+
+<h2 class="h4 mt-4 mb-3" id="continuity">Business continuity</h2>
+<div class="row g-3 mb-3">
+  <div class="col-lg-5"><div class="card bento h-100 reveal"><div class="card-body"><div class="kicker">Readiness breakdown</div>
+    {% for p in co.parts %}<div class="bar-row"><span class="bar-label">{{ p.label }}</span><span class="bar-track"><span class="bar-fill" data-w="{{ p.score }}"></span></span><span>{{ p.score }}</span></div>{% endfor %}
+    <div class="muted small mt-2">Weights: {% for p in co.parts %}{{ p.label }} {{ p.weight }}%{{ ', ' if not loop.last }}{% endfor %}.</div>
+    <div class="policy-align {{ 'ok' if co.policy_alignment.aligned else 'ko' }} mt-3">{{ co.policy_alignment.message }}</div>
+  </div></div></div>
+  <div class="col-lg-7"><div class="card bento h-100 reveal"><div class="card-body"><div class="kicker">Continuity profile</div>
+    {% if can_edit %}
+    <form method="post" action="/projects/{{ project.id }}/continuity" class="row g-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="col-md-6"><label class="form-label small" for="criticality">Business criticality</label><select id="criticality" name="criticality" class="form-select form-select-sm">
+        {% for v, l in [(1,'1 · Supporting'),(2,'2 · Important'),(3,'3 · Business-critical'),(4,'4 · Mission-critical')] %}<option value="{{ v }}" {{ 'selected' if v == project.criticality }}>{{ l }}</option>{% endfor %}</select></div>
+      <div class="col-md-6"><label class="form-label small" for="owner">Business owner</label><input id="owner" name="business_owner" class="form-control form-control-sm" maxlength="120" value="{{ project.business_owner }}"></div>
+      <div class="col-6"><label class="form-label small" for="rto">RTO (hours)</label><input id="rto" name="rto_hours" type="number" min="1" max="8760" class="form-control form-control-sm" value="{{ project.rto_hours }}"></div>
+      <div class="col-6"><label class="form-label small" for="rpo">RPO (hours)</label><input id="rpo" name="rpo_hours" type="number" min="0" max="8760" class="form-control form-control-sm" value="{{ project.rpo_hours }}"></div>
+      <div class="col-12 form-check ms-2"><input class="form-check-input" type="checkbox" name="reviewed" value="1" id="rev"><label class="form-check-label small" for="rev">I reviewed these objectives with the business owner today (last review: {{ co.reviewed or 'never' }})</label></div>
+      <div class="col-12"><button class="btn btn-sm btn-primary">Save profile</button></div>
+    </form>
+    {% else %}<div class="small">{{ co.tier }} · RTO {{ co.rto }} h · RPO {{ co.rpo }} h · owner {{ co.owner or 'not set' }} · last review {{ co.reviewed or 'never' }}</div>{% endif %}
+    <div class="kicker mt-3">Recommendations</div>
+    {% for r in co.recommendations %}<div class="mini-row small">→ {{ r }}</div>{% else %}<div class="muted small">Nothing to add.</div>{% endfor %}
+  </div></div></div>
+</div>
+
+<div class="kicker mb-2">Incident playbooks (generated from your findings, timed on RTO {{ co.rto }} h)</div>
+<div class="accordion mb-3" id="pb">
+  {% for pb in co.playbooks %}
+  <div class="accordion-item reveal"><h3 class="accordion-header"><button class="accordion-button {{ 'collapsed' if not loop.first }}" type="button" data-bs-toggle="collapse" data-bs-target="#pb{{ loop.index }}">{{ pb.title }}{% if pb.technique %} <span class="mono small ms-2">{{ pb.technique }}</span>{% endif %}</button></h3>
+    <div id="pb{{ loop.index }}" class="accordion-collapse collapse {{ 'show' if loop.first }}" data-bs-parent="#pb"><div class="accordion-body">
+      <table class="table table-sm mb-0"><tbody>{% for ph in pb.phases %}<tr><th class="text-nowrap">{{ ph.phase }}</th><td>{{ ph.action }}</td><td class="text-nowrap muted small">{{ ph.owner }}</td><td class="text-nowrap small">{{ ph.target }}</td></tr>{% endfor %}</tbody></table></div></div></div>
+  {% endfor %}
+</div>
+
+<div class="card bento reveal"><div class="card-body"><div class="kicker">Standards this evidence supports</div>
+  <div class="d-flex flex-wrap gap-2 mt-2">{% for c in co.controls %}<span class="chip" title="{{ c.title }}">{{ c.framework }} · {{ c.id }}</span>{% endfor %}</div>
+  <p class="muted small mt-2 mb-0">Decision support, not a certification: SecureFlow does not claim conformity with ISO 22301 or ISO 27001. It provides evidence that continuity-relevant controls are monitored.</p></div></div>
+{% endblock %}

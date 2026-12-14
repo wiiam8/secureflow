@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Report · run #{{ run.id }}{% endblock %}
+{% block content %}
+{% set res = dec.result if dec else 'ERROR' %}
+<nav class="breadcrumb-sf mb-2 no-print"><a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/runs/{{ run.id }}">Run #{{ run.id }}</a> / Report</nav>
+<div class="d-flex gap-2 justify-content-end mb-3 no-print flex-wrap">
+  <button type="button" class="btn btn-sm btn-primary" data-print>Print / Save as PDF</button>
+  <a class="btn btn-sm btn-light" href="/runs/{{ run.id }}/report.sarif">SARIF</a>
+  <a class="btn btn-sm btn-light" href="/runs/{{ run.id }}/findings.csv">CSV</a>
+  <a class="btn btn-sm btn-light" href="/runs/{{ run.id }}/evidence.json">Evidence (JSON)</a>
+</div>
+
+<div class="hero d-{{ res }} mb-4 report-hero">
+  <canvas id="hero-gem" data-tint="{{ res }}" aria-hidden="true"></canvas>
+  <div class="hero-text">
+    <div class="eyebrow">SecureFlow security report</div>
+    <h1>{{ res }}</h1>
+    <div class="h4 mb-2">{{ project.name }}</div>
+    <div class="meta">Run #{{ run.id }} · commit <span class="mono">{{ run.commit_sha[:12] }}</span> on <strong>{{ run.branch }}</strong><br>
+      {{ run.received_at|dt }} UTC · policy v{{ rep.policy_version if rep.policy_version else '-' }}</div>
+  </div>
+</div>
+
+<div class="rep-toc muted small mb-3 no-print"><a href="#summary">Summary</a><a href="#scanners">Scanners</a><a href="#analysis">Analysis</a><a href="#findings">Findings</a><a href="#policy">Policy</a><a href="#controls">Controls</a></div>
+
+<h2 class="h5" id="summary">1. Executive summary</h2>
+<div class="row g-3 mb-3">
+  {% for val, lab in [(rep.findings|length,'Findings evaluated'),(rep.severity_counts['Critical'] + rep.severity_counts['High'],'Critical + High'),(rep.summary.get('new',0),'New in this run'),(rep.summary.get('resolved',0),'Resolved since last run')] %}
+  <div class="col-6 col-lg-3"><div class="card"><div class="card-body"><div class="stat">{{ val }}</div><div class="stat-label">{{ lab }}</div></div></div></div>
+  {% endfor %}
+</div>
+<div class="card mb-4"><div class="card-body">
+  <p class="mb-2">
+  {% if res == 'ERROR' %}The evaluation could not be completed reliably, so the pipeline was <strong>stopped (fail-closed)</strong>. See the reasons below and fix the integration before relying on any result.
+  {% elif res == 'BLOCK' %}The change was <strong>blocked</strong>: at least one finding triggered a blocking rule of the policy.
+  {% elif res == 'WARN' %}The change is <strong>allowed with warnings</strong>: no blocking rule triggered, but findings need review.
+  {% else %}The change is <strong>allowed</strong>: no blocking or warning rule triggered.{% endif %}
+  </p>
+  <p class="small muted mb-2">Severity split:
+    {% for s in SEVERITIES %}{{ m.sev(s) }} <strong>{{ rep.severity_counts[s] }}</strong>&nbsp; {% endfor %}</p>
+  {% for r in (dec.reasons if dec else []) %}
+    <div class="reason reason-{{ r.type }}">
+      {% if r.type in ('blocking','warning','excepted') %}{{ m.sev(r.severity) }} <span class="mono">{{ r.rule }}</span> · {{ r.message.split('] ',1)[1] if '] ' in r.message else r.message }}
+        <div class="muted small">{{ r.rule_description }} · risk {{ r.risk }}</div>
+      {% else %}{{ r.message }}{% endif %}
+    </div>
+  {% endfor %}
+</div></div>
+
+<h2 class="h5" id="scanners">2. Scan coverage</h2>
+<div class="card mb-4"><div class="table-responsive"><table class="table"><thead><tr><th>Scanner</th><th>Version</th><th>Status</th><th>Findings</th><th>Files / targets</th><th>Duration</th><th>Report SHA-256</th></tr></thead><tbody>
+  {% for rp in rep.scanners %}<tr><td>{{ rp.scanner }}</td><td class="muted">{{ rp.version or '-' }}</td>
+    <td>{% if rp.status == 'ok' %}<span class="badge text-bg-success">ok</span>{% else %}<span class="badge text-bg-danger">error</span>{% endif %}</td>
+    <td>{{ rp.findings_count }}</td><td class="muted">{{ rp.meta.get('files_scanned', '-') if rp.meta else '-' }}</td>
+    <td class="muted">{{ rp.meta.get('duration_s', '-') if rp.meta else '-' }}</td><td class="mono">{{ rp.sha256[:16] }}</td></tr>
+    {% if rp.message %}<tr><td colspan="7" class="small muted">{{ rp.message }}</td></tr>{% endif %}
+  {% else %}<tr><td colspan="7" class="empty">No report received.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if rep.coverage %}<div class="card-body small border-top">Required by policy:
+  {% for c in rep.coverage %}<span class="badge {{ 'text-bg-success' if c.present else 'text-bg-danger' }}">{{ c.scanner }} {{ 'present' if c.present else 'MISSING' }}</span> {% endfor %}</div>{% endif %}
+</div>
+
+<h2 class="h5" id="analysis">3. Analysis</h2>
+<div class="row g-3 mb-4">
+  <div class="col-lg-7"><div class="card h-100"><div class="card-header">Category x severity</div><div class="card-body">
+    <div class="heat">
+      <span></span>{% for s in SEVERITIES %}<span class="hh">{{ s }}</span>{% endfor %}
+      {% for c in CATEGORIES %}<span class="hr">{{ c }}</span>{% for s in SEVERITIES %}{% set v = rep.matrix[c][s] %}<span class="hc v{{ 0 if v == 0 else 1 }} sev-{{ s }}">{{ v }}</span>{% endfor %}{% endfor %}
+    </div></div></div></div>
+  <div class="col-lg-5"><div class="card h-100"><div class="card-header">Hotspots</div><div class="card-body">
+    {% set mx = (rep.hotspots|map(attribute='count')|max) if rep.hotspots else 1 %}
+    {% for h in rep.hotspots %}<div class="bar-row"><span class="bar-label mono" title="{{ h.where }}">{{ h.where }}</span>
+      <span class="bar-track"><span class="bar-fill" data-w="{{ (h.count / mx * 100)|round|int }}"></span></span><span>{{ h.count }}</span></div>
+    {% else %}<span class="muted">Nothing to show.</span>{% endfor %}
+  </div></div></div>
+</div>
+{% if rep.top %}<div class="card mb-4"><div class="card-header">Top risks</div><div class="table-responsive"><table class="table"><tbody>
+  {% for t in rep.top %}<tr><td>{{ m.sev(t.severity) }}</td><td>{{ t.title }}<div class="mono muted">{{ t.location }}</div></td><td class="text-end">risk <strong>{{ t.risk }}</strong></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+
+<h2 class="h5 page-break" id="findings">4. Findings in detail</h2>
+{% for g in rep.groups %}
+  <h3 class="h5 mt-3">{{ g.label }} <span class="chip">{{ g.rows|length }}</span></h3>
+  {% for i in g.rows %}
+  <div class="rep-finding s-{{ i.severity }}">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">{{ m.sev(i.severity) }}<strong>{{ i.title }}</strong>
+      {% if i.excepted %}<span class="badge text-bg-secondary">excepted</span>{% endif %}<span class="ms-auto muted small">risk {{ i.risk }}</span></div>
+    <div class="small muted mb-1">{{ i.scanner }} · <span class="mono">{{ i.rule }}</span>{% if i.cwe %} · {{ i.cwe }}{% endif %} · {{ i.lifecycle }} · status {{ i.status }}{% if i.confidence %} · confidence {{ i.confidence }}{% endif %}</div>
+    <div class="small mb-1"><span class="mono">{{ i.location }}</span>{% if i.component %} · <span class="mono">{{ i.component }}</span>{% endif %}</div>
+    {% if i.description %}<div class="small">{{ i.description }}</div>{% endif %}
+    <div class="small muted mt-1">R = S × C × E = {{ i.factors.S }} × {{ i.factors.C }} × {{ i.factors.E }}{% if i.rules_triggered %} · rules {{ i.rules_triggered|join(', ') }}{% endif %}</div>
+    <div class="rep-fix"><strong>How to fix:</strong> {{ i.remediation }}</div>
+  </div>
+  {% endfor %}
+{% else %}<div class="card"><div class="empty">No finding in this run.</div></div>{% endfor %}
+
+<h2 class="h5 page-break" id="policy">5. Policy applied (v{{ rep.policy_version }})</h2>
+<div class="card mb-4"><div class="card-body small">
+  <div class="mb-2">Required scanners: {% for s in rep.policy_rules.get('required_scanners', []) %}<span class="chip">{{ s }}</span> {% else %}<span class="muted">none</span>{% endfor %}</div>
+  <table class="table table-sm"><thead><tr><th>Rule</th><th>Action</th><th>Description</th></tr></thead><tbody>
+  {% for r in rep.policy_rules.get('blocking_rules', []) %}<tr><td class="mono">{{ r.get('id') or 'B' ~ loop.index }}</td><td><span class="badge badge-decision d-BLOCK">BLOCK</span></td><td>{{ r.get('description', '') }}</td></tr>{% endfor %}
+  {% for r in rep.policy_rules.get('warning_rules', []) %}<tr><td class="mono">{{ r.get('id') or 'W' ~ loop.index }}</td><td><span class="badge badge-decision d-WARN">WARN</span></td><td>{{ r.get('description', '') }}</td></tr>{% endfor %}
+  </tbody></table>
+  <div class="muted">Default decision: {{ rep.policy_rules.get('default_decision', 'PASS') }} · SLA (days): Critical {{ rep.policy_rules.get('sla_days', {}).get('Critical', '-') }}, High {{ rep.policy_rules.get('sla_days', {}).get('High', '-') }}, Medium {{ rep.policy_rules.get('sla_days', {}).get('Medium', '-') }}, Low {{ rep.policy_rules.get('sla_days', {}).get('Low', '-') }}</div>
+</div></div>
+
+<h2 class="h5" id="controls">6. Control mapping and integrity</h2>
+<div class="card mb-4"><div class="card-body small">
+  <p>{{ rep.disclaimer }}</p>
+  {% for c in rep.gate_controls %}<div><span class="mono">{{ c.id }}</span> · {{ c.framework }} · {{ c.title }}</div>{% endfor %}
+  <hr>
+  <div>Report digest (SHA-256 over findings, commit and decision): <span class="mono">{{ rep.digest }}</span></div>
+  <div class="muted">Generated by {{ rep.generator }}. Secret values are never stored or displayed (fingerprint and location only).</div>
+</div></div>
+{% endblock %}

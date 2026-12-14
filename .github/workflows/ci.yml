@@ -1,0 +1,63 @@
+name: SecureFlow CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        db: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sf
+          POSTGRES_PASSWORD: sf
+          POSTGRES_DB: sf_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sf" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Tests (SQLite)
+        if: matrix.db == 'sqlite'
+        run: python -m pytest -q
+      - name: Tests (PostgreSQL 16)
+        if: matrix.db == 'postgres'
+        env:
+          TEST_DATABASE_URL: postgresql://sf:sf@localhost:5432/sf_test
+        run: python -m pytest -q
+
+  self-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install bandit semgrep pip-audit
+      - name: Scan this repository with its own scanner (reports kept as artifact)
+        run: python scripts/secureflow_scan.py --no-upload --exclude demo-target --exclude tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: secureflow-reports
+          path: .secureflow/

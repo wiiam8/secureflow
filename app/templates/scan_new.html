@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}New repository scan{% endblock %}
+{% block content %}
+<section class="scan-intro reveal">
+  <div class="scan-intro-copy"><div class="eyebrow-sf">ASSESSMENT WORKFLOW / 01</div><h1>Map the exposure.<br><em>Prioritize what matters.</em></h1><p>Submit a repository to start an evidence-led assessment across source code, dependencies, exposed secrets, containers and infrastructure configuration.</p><div class="scan-stages"><span><b>01</b> CHECKOUT</span><span><b>02</b> ANALYZE</span><span><b>03</b> CORRELATE</span><span><b>04</b> REPORT</span></div></div>
+  <div class="scan-intro-visual"><canvas id="scan-scene" aria-label="Animated security assessment architecture"></canvas><div class="scan-visual-label">SECUREFLOW / ANALYSIS PIPELINE</div></div>
+</section>
+<div class="row justify-content-center"><div class="col-lg-9">
+  <a href="/projects/{{ project.id }}" class="small muted">← {{ project.name }}</a>
+  <h2 class="h3 mt-2 mb-2">Configure your assessment</h2>
+  <p class="muted mb-4">Scan a public or private GitHub repository using SecureFlow's scanner suite. Repository code is analyzed as data; project scripts and Dockerfiles are never executed.</p>
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+  <ul class="nav nav-pills mb-3" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-git" type="button">GitHub repository</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-zip" type="button">Upload a project (ZIP) · any language</button></li>
+  </ul>
+  <div class="tab-content"><div class="tab-pane fade" id="tab-zip">
+    <div class="card mb-3"><div class="card-body">
+      <p class="muted small">No CI, no GitHub? Upload a ZIP of the project (up to 50 MB). SecureFlow detects its languages (Python, JavaScript/TypeScript, Java, Go, PHP, Ruby, C#, and more), runs the applicable scanners and applies your policy. The archive is unpacked in an isolated temporary folder, never executed, and deleted as soon as the scan ends. Secret values are never stored.</p>
+      <form method="post" action="/projects/{{ project.id }}/scan/upload" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="mb-3"><label class="form-label" for="project_zip">Project archive (.zip)</label><input id="project_zip" name="project_zip" type="file" accept=".zip,application/zip" class="form-control" required></div>
+        <button class="btn btn-primary" type="submit">Upload and scan <span aria-hidden="true">→</span></button>
+      </form>
+    </div></div>
+  </div><div class="tab-pane fade show active" id="tab-git">
+  <div class="card"><div class="card-body">
+    <form method="post" action="/projects/{{ project.id }}/scan" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="mb-3"><label class="form-label" for="repository_url">GitHub repository URL</label>
+        <input id="repository_url" name="repository_url" class="form-control" type="url" required maxlength="255" placeholder="https://github.com/owner/repository" value="{{ form.get('repository_url','') }}">
+      </div>
+      <div class="mb-3"><label class="form-label" for="branch">Branch</label>
+        <input id="branch" name="branch" class="form-control" required maxlength="255" value="{{ form.get('branch','main') }}">
+      </div>
+      <div class="mb-3"><label class="form-label" for="github_token">GitHub fine-grained personal access token <span class="muted">(private repositories only)</span></label>
+        <input id="github_token" name="github_token" class="form-control" type="password" maxlength="512" autocomplete="new-password" placeholder="github_pat_…">
+        <div class="form-text">Use a read-only token scoped to this repository with Contents: Read. It is encrypted while queued and erased after checkout. Never paste a token into chat or logs.</div>
+      </div>
+      <div class="rounded border p-3 mb-3">
+        <div class="fw-semibold mb-2">Full audit profile</div>
+        <div class="row g-2 small">
+          <div class="col-sm-6">✓ Bandit — Python security (if Python)</div><div class="col-sm-6">✓ Semgrep — JS/TS, Java, Go, PHP, Ruby, C#, Python</div>
+          <div class="col-sm-6">✓ Gitleaks — secret detection</div><div class="col-sm-6">✓ pip-audit — Python dependencies</div>
+          <div class="col-sm-6">✓ Trivy — filesystem vulnerabilities</div><div class="col-sm-6">✓ SecureFlow IaC — configuration checks</div>
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">Queue full security assessment <span aria-hidden="true">→</span></button>
+      <a class="btn btn-link" href="/projects/{{ project.id }}">Cancel</a>
+    </form>
+  </div></div>
+  </div></div>
+</div></div>
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}AI advisor · run #{{ run.id }}{% endblock %}
+{% block content %}
+<div>
+<nav class="breadcrumb-sf mb-2"><a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/runs/{{ run.id }}">Run #{{ run.id }}</a> / AI advisor</nav>
+<script type="application/json" id="chart-data">{{ chart_json|safe }}</script>
+{% set res = run.decision.result if run.decision else 'ERROR' %}
+<section class="bento-hero reveal">
+  <div class="eyebrow-pill"><span class="dot-live"></span> AI advisor · {{ 'local language model + expert system' if adv.provider == 'ollama' else 'expert system (offline, deterministic)' }}</div>
+  <h1>What to fix first,<br><span class="accent">and why.</span></h1>
+  <p class="lead-sm">{{ plan.summary }}</p>
+  <div class="d-flex gap-2 flex-wrap justify-content-center">
+    {{ m.decision(res) }}
+    <a class="btn btn-sm btn-outline-light" href="/runs/{{ run.id }}">Back to run</a>
+    <a class="btn btn-sm btn-outline-light" href="/runs/{{ run.id }}/advisor.json">JSON</a>
+    <button class="btn btn-sm btn-outline-light" data-print type="button">Print</button>
+  </div>
+</section>
+
+{% if plan.narrative or plan.attack_narrative or plan.continuity_note %}
+<div class="row g-3 mb-3">
+  {% for t, v in [('Executive summary', plan.narrative), ('How an attacker could chain this', plan.attack_narrative), ('Continuity impact', plan.continuity_note)] if v %}
+  <div class="col-lg-4"><div class="card bento h-100 reveal"><div class="card-body"><div class="kicker">{{ t }} · AI</div><p class="mb-0">{{ v }}</p></div></div></div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <div class="card bento h-100 reveal"><div class="card-body">
+      <div class="kicker">Path to green</div>
+      <h2 class="h5">Decision after each action</h2>
+      {% if plan.path_to_green %}
+      <ol class="path">
+        {% for p in plan.path_to_green %}<li class="path-step ps-{{ p.decision }}"><span class="badge badge-decision d-{{ p.decision }}">{{ p.decision }}</span> <span>{{ p.label }}</span></li>{% endfor %}
+      </ol>
+      <div class="muted small">Computed by re-running your real policy on the findings that would remain: not an estimate.</div>
+      {% else %}<div class="muted">No decision to project (integration error): fix the pipeline first.</div>{% endif %}
+    </div></div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card bento h-100 reveal"><div class="card-body">
+      <div class="kicker">Newly introduced</div>
+      <h2 class="h5">Caused by this change</h2>
+      {% for i in plan.introduced %}<div class="mini-row">{{ m.sev(i.severity) }} <a href="/findings/{{ i.id }}">{{ i.title }}</a><span class="muted small mono">{{ i.location }}</span></div>
+      {% else %}<div class="muted">Nothing new in this run.</div>{% endfor %}
+      {% if plan.coverage_gaps %}<hr><div class="kicker">Coverage gaps</div>
+        {% for g in plan.coverage_gaps %}<div class="mini-row small">⚠ <strong>{{ g.title }}</strong> {{ g.advice }}</div>{% endfor %}{% endif %}
+    </div></div>
+  </div>
+</div>
+
+<h2 class="h4 mt-4 mb-3">Prioritised actions</h2>
+{% for a in plan.actions %}
+{% set ai = plan.explanations.get(a.id) if plan.explanations else none %}
+<article class="card bento action reveal mb-3 prio-{{ a.priority }}"><div class="card-body">
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <span class="prio-badge">{{ a.priority }}</span>
+    <h3 class="h6 mb-0 flex-grow-1">#{{ a.rank }} · {{ a.title }}</h3>
+    {{ m.sev(a.severity) }}<span class="chip">effort {{ a.effort_label }}</span><span class="chip">{{ a.count }} finding{{ 's' if a.count != 1 }}</span><span class="chip">risk {{ a.risk }}</span>
+  </div>
+  <p class="muted mb-2">{{ a.why }}</p>
+  {% if ai %}
+  <div class="ai-box mb-3">
+    <div class="kicker">AI explanation · local model</div>
+    {% if ai.explanation %}<p class="mb-2"><strong>What it is.</strong> {{ ai.explanation }}</p>{% endif %}
+    {% if ai.abuse %}<p class="mb-2"><strong>How it can be abused.</strong> {{ ai.abuse }}</p>{% endif %}
+    {% if ai.impact %}<p class="mb-2"><strong>Why it matters for {{ project.name }}.</strong> {{ ai.impact }}</p>{% endif %}
+    {% if ai.fix %}<div class="mb-2"><strong>How to fix it, step by step</strong><ol class="steps mb-0">{% for st in ai.fix %}<li>{{ st }}</li>{% endfor %}</ol></div>{% endif %}
+    {% if ai.verify %}<p class="mb-2"><strong>How to check it worked.</strong> {{ ai.verify }}</p>{% endif %}
+    {% if ai.tip %}<p class="mb-0 ai-note"><strong>Next time.</strong> {{ ai.tip }}</p>{% endif %}
+  </div>
+  <details class="mb-2"><summary class="small muted">Rule-engine checklist (deterministic, verified by SecureFlow)</summary>
+    <ol class="steps mb-0 mt-2">{% for st in a.steps %}<li>{{ st }}</li>{% endfor %}</ol></details>
+  {% else %}
+  <div class="small muted mb-1">Rule-engine checklist</div>
+  <ol class="steps mb-2">{% for st in a.steps %}<li>{{ st }}</li>{% endfor %}</ol>
+  {% endif %}
+  {% if a.risk_share is defined %}<div class="bar-row"><span class="bar-label">Share of total risk</span><span class="bar-track"><span class="bar-fill" data-w="{{ a.risk_share|round|int }}"></span></span><span>{{ a.risk_share|round|int }}%</span></div>{% endif %}
+  <div class="small muted">Findings: {% for fid in a.finding_ids[:12] %}<a href="/findings/{{ fid }}">#{{ fid }}</a> {% endfor %}{% if a.finding_ids|length > 12 %}…{% endif %}</div>
+</div></article>
+{% else %}<div class="card bento"><div class="card-body muted">Nothing to fix in this run. 🎉</div></div>{% endfor %}
+
+{% if plan.scenarios %}
+<h2 class="h4 mt-4 mb-3">What could happen if this stays open</h2>
+<div class="row g-3 mb-3">{% for s in plan.scenarios %}<div class="col-md-6 col-lg-4"><div class="card bento h-100 reveal"><div class="card-body"><div class="kicker">{{ s.category }}</div><div class="fw-semibold">{{ s.scenario }}</div><div class="muted small">{{ s.count }} finding(s) · risk {{ s.risk }}</div></div></div></div>{% endfor %}</div>
+<div class="small"><a href="/projects/{{ project.id }}/outlook">Full incident forecast and continuity plan →</a></div>
+{% endif %}
+
+<div class="card bento mt-4 reveal"><div class="card-body">
+  <div class="kicker">How this advice is produced</div>
+  <p class="small mb-2">Two local layers, no API key, nothing leaves your machine. <strong>1. Expert system</strong> (always on, deterministic): groups findings, ranks actions by risk removed per effort, and re-runs your real policy to prove the path to green. <strong>2. Local language model</strong> (optional, Ollama): reads the engine's verified facts about each top action and writes a plain-language explanation: what the weakness is, how it can be abused, what it means for this project, concrete fix steps, how to verify, and how to avoid it next time. The model only adds text; it never changes priorities or the projected decision, and it never sees code, secret values or file paths.</p>
+  {% if job.state == 'running' %}<div class="model-status ok mb-2" data-poll-advisor="/runs/{{ run.id }}/advisor/status"><span class="dot-live"></span> The local model is writing: <span data-progress>{% if job.total %}step {{ job.step }} of {{ job.total }} · {{ job.label }}{% else %}starting{% endif %}</span> (<span data-elapsed>{{ job.seconds }}</span> s so far; a few minutes on a CPU). This page refreshes by itself.</div>
+  {% elif job.state == 'error' or (job.state == 'done' and job.error) %}<div class="small text-warning mb-2">Last generation: {{ job.error or 'failed' }}</div>{% endif %}
+  <div class="model-status {{ 'ok' if llm_ready else 'ko' }}"><span class="dot-live"></span> {{ llm_why }}</div>
+  {% if can_ai %}
+  <form method="post" action="/runs/{{ run.id }}/advisor" class="d-flex gap-2 flex-wrap align-items-end mt-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-sm btn-primary" name="mode" value="llm" {{ '' if llm_ready else 'disabled' }}>Generate with the local model</button>
+    
+    <button class="btn btn-sm btn-outline-light" name="mode" value="expert">Re-run local analysis</button>
+  </form>
+  {% if llm_ready %}<div class="muted small mt-2">It runs in the background: on a CPU it takes one to a few minutes, and this page updates by itself.</div>{% endif %}
+  {% endif %}
+  {% if adv.error %}<div class="small text-warning mt-2">{{ adv.error }}</div>{% endif %}
+  <div class="muted small mt-2">Generated {{ adv.created_at|dt }} UTC · {{ 'local model ' ~ adv.model if adv.provider == 'ollama' else 'expert system' }}</div>
+</div></div>
+</div>
+{% endblock %}

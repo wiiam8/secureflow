@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block content %}
+{{ m.project_nav(project, 'overview', user) }}
+<div class="d-flex justify-content-end mb-3"><a class="btn btn-dark" href="/projects/{{ project.id }}/scan">＋ Scan GitHub repository</a></div>
+<script type="application/json" id="chart-data">{{ chart_json|safe }}</script>
+<div class="row g-3 mb-3">
+  {% for val, lab, cls in [(ov.open_total,'Open findings',''),(ov.by_severity['Critical'] + ov.by_severity['High'],'Critical + High',''),(ov.overdue,'Overdue (SLA)','overdue'),(ov.excepted,'Active exceptions','')] %}
+  <div class="col-6 col-lg-3"><div class="card tilt reveal"><div class="card-body"><div class="stat {{ cls }}" data-count="{{ val }}">{{ val }}</div><div class="stat-label">{{ lab }}</div></div></div></div>
+  {% endfor %}
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-8"><div class="card reveal"><div class="card-header">Findings per run, by severity</div>
+    <div class="card-body">{% if ov.trend %}<div class="chart-box"><canvas id="chart-trend"></canvas></div>{% else %}<span class="muted">No run yet.</span>{% endif %}</div></div></div>
+  <div class="col-lg-4"><div class="card reveal"><div class="card-header">Open by severity</div>
+    <div class="card-body">{% if ov.open_total %}<div class="chart-box"><canvas id="chart-severity"></canvas></div>{% else %}<span class="muted">Nothing open.</span>{% endif %}</div></div></div>
+</div>
+{% if ov.trend %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100 reveal"><div class="card-header">Risk heat map (open findings)</div><div class="card-body">
+    <div class="heat">
+      <span></span>{% for s in SEVERITIES %}<span class="hh">{{ s }}</span>{% endfor %}
+      {% for c in CATEGORIES %}<span class="hr">{{ c }}</span>
+        {% for s in SEVERITIES %}{% set v = ov.matrix[c][s] %}<span class="hc v{{ 0 if v == 0 else 1 }} sev-{{ s }}">{{ v }}</span>{% endfor %}
+      {% endfor %}
+    </div></div></div></div>
+  <div class="col-lg-6"><div class="card h-100 reveal"><div class="card-header">Introduced vs resolved</div><div class="card-body"><div class="chart-box"><canvas id="chart-flow"></canvas></div></div></div></div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100 reveal"><div class="card-header">Riskiest findings (latest run)</div>
+    <div class="table-responsive"><table class="table table-hover"><tbody>
+      {% for t in ov.top_risks %}<tr><td>{{ m.sev(t.severity) }}</td><td><a href="/findings/{{ t.id }}">{{ t.title }}</a><div class="mono muted">{{ t.location }}</div></td><td class="text-end"><strong>{{ t.risk }}</strong></td></tr>
+      {% else %}<tr><td class="muted text-center py-3">Nothing to rank.</td></tr>{% endfor %}
+    </tbody></table></div></div></div>
+  <div class="col-lg-6"><div class="card h-100 reveal"><div class="card-header">Hotspots</div><div class="card-body">
+    {% set mx = (ov.hotspots|map(attribute='count')|max) if ov.hotspots else 1 %}
+    {% for h in ov.hotspots %}<div class="bar-row"><span class="bar-label mono" title="{{ h.where }}">{{ h.where }}</span>
+      <span class="bar-track"><span class="bar-fill" data-w="{{ (h.count / mx * 100)|round|int }}"></span></span><span>{{ h.count }}</span></div>
+    {% else %}<span class="muted">No open finding.</span>{% endfor %}
+  </div></div></div>
+</div>
+{% if ov.scanner_cov %}
+<div class="card mb-3 reveal"><div class="card-header">Scanner coverage (latest run)</div>
+<div class="table-responsive"><table class="table"><thead><tr><th>Scanner</th><th>Status</th><th>Findings</th><th>Files / targets</th><th>Duration</th></tr></thead><tbody>
+  {% for s in ov.scanner_cov %}<tr><td>{{ s.scanner }}</td><td>{% if s.status == 'ok' %}<span class="badge text-bg-success">ok</span>{% else %}<span class="badge text-bg-danger">error</span>{% endif %}</td>
+    <td>{{ s.findings }}</td><td class="muted">{{ s.meta.get('files_scanned', '-') }}{% if s.meta.get('target') %} · <span class="mono">{{ s.meta.target }}</span>{% endif %}</td>
+    <td class="muted">{{ s.meta.get('duration_s', '-') }}{% if s.meta.get('duration_s') is not none %} s{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endif %}
+{% endif %}
+<div class="card reveal"><div class="card-header d-flex justify-content-between">Latest runs <a href="/projects/{{ project.id }}/runs" class="small">All runs</a></div>
+<div class="table-responsive"><table class="table table-hover">
+  <thead><tr><th>Run</th><th>Decision</th><th>Commit</th><th>Branch</th><th>Findings</th><th>Received</th></tr></thead>
+  <tbody>
+  {% for r in runs %}<tr>
+    <td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td><td>{{ m.decision(r.decision.result if r.decision else None) }}</td>
+    <td class="mono">{{ r.commit_sha[:8] }}</td><td>{{ r.branch }}</td>
+    <td>{{ r.decision.summary.get('total', 0) if r.decision else '-' }}</td><td>{{ r.received_at|dt }}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">No run received yet. Connect the pipeline using a token from the Settings tab.</td></tr>
+  {% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

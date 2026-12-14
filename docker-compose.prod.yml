@@ -1,0 +1,37 @@
+# Production overlay:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# - HTTPS with automatic certificates (Caddy), needs a real DNS name pointing at this host: set SECUREFLOW_DOMAIN in .env
+# - the API is no longer published on the host; only Caddy listens on 80/443
+# - hardened containers: read-only root filesystem, no extra capabilities, no privilege escalation
+# NOTE: not exercised in the build sandbox (no registry access there). Test it on your server before the defense.
+services:
+  db:
+    ports: !reset []
+  api:
+    ports: !reset []
+    environment:
+      ENVIRONMENT: production
+      COOKIE_SECURE: "true"
+      BASE_URL: https://${SECUREFLOW_DOMAIN:?set SECUREFLOW_DOMAIN in .env}
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["80:80", "443:443"]
+    environment:
+      SECUREFLOW_DOMAIN: ${SECUREFLOW_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop: ["ALL"]
+    cap_add: ["NET_BIND_SERVICE"]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  caddy_data:
+  caddy_config:

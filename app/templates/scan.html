@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Scan #{{ job.id }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-8">
+  <a href="/projects/{{ job.project_id }}" class="small muted">← {{ job.project.name }}</a>
+  <h1 class="h3 mt-2">Repository assessment #{{ job.id }}</h1>
+  <div class="card" data-scan-id="{{ job.id }}" data-scan-status="{{ job.status }}"><div class="card-body">
+    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2"><strong>{{ ("Uploaded archive: " ~ job.archive_name) if job.source == "upload" else job.repository_url }}</strong><span class="badge text-bg-secondary" id="scan-status">{{ job.status|upper }}</span></div>
+    <div class="muted small mb-3">Branch <span class="mono">{{ job.branch }}</span>{% if job.commit_sha %} · Commit <span class="mono">{{ job.commit_sha[:12] }}</span>{% endif %}</div>
+    <div class="scan-live mb-3"><canvas id="scan-radar" aria-label="Scan radar"></canvas><div><div class="kicker">Live scan</div><div class="muted small">Scanners run in an isolated workspace. Findings are normalised, scored and judged by your policy the moment they finish.</div></div></div>
+    <div class="progress mb-3" role="progressbar" aria-label="Scan progress"><div id="scan-progress" class="progress-bar" data-w="{{ job.progress }}">{{ job.progress }}%</div></div>
+    <p id="scan-message" class="mb-2">{{ job.message }}</p>
+    <div id="scan-error" class="alert alert-danger" {% if not job.error %}hidden{% endif %}>{{ job.error }}</div>
+    <div id="scan-result">{% if job.run_id %}<a class="btn btn-dark" href="/runs/{{ job.run_id }}">Open detailed assessment</a> <a class="btn btn-outline-light" href="/runs/{{ job.run_id }}/report">View report</a>{% endif %}</div>
+    <p class="muted small mt-3 mb-0" id="scan-refresh">This page updates automatically while the scan is queued or running.</p>
+  </div></div>
+</div></div>
+{% if job.status in ('queued','cloning','scanning') %}
+<script src="/static/js/scan.js" defer></script>
+{% endif %}
+{% endblock %}

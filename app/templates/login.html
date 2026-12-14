@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Sign in{% endblock %}
+{% block body_class %}login-page{% endblock %}
+{% block page %}
+<canvas id="login-scene" aria-hidden="true"></canvas>
+<div class="login-theme">{{ m.theme_toggle() }}</div>
+<div class="container-xl py-5"><div class="row align-items-center g-5 min-vh-100">
+  <div class="col-lg-6 reveal">
+    <div class="eyebrow-pill mb-3"><span class="dot-live"></span> Fail-closed DevSecOps decision layer</div>
+    <h1 class="display-4 fw-bold">Decide <span class="accent">before</span><br>you ship.</h1>
+    <p class="lead text-secondary mb-4">Scanner reports in. One explainable verdict out: PASS, WARN or BLOCK, with AI-prioritised fixes, incident forecast and continuity planning.</p>
+    <div class="mock sf-term" data-lines='["$ secureflow scan --root .","detected: python, javascript, dockerfile","bandit · semgrep · gitleaks · trivy ... ok","policy v3 -> BLOCK (1 exposed secret)","advisor: rotate the key first, then upgrade 2 packages"]'></div>
+    <a href="/welcome" class="btn btn-outline-light mt-4">What is SecureFlow? →</a>
+  </div>
+  <div class="col-lg-5 offset-lg-1">
+    <div class="card bento login-card reveal"><div class="card-body p-4 p-md-5">
+      <div class="d-flex align-items-center gap-2 mb-1">{{ m.logo('login-logo') }}<h2 class="h4 mb-0">Sign in</h2></div>
+      <div class="muted small mb-4">Access your security workspace</div>
+      {% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
+      <form method="post" action="/login" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="mb-3"><label class="form-label" for="u">Username</label><input id="u" name="username" class="form-control form-control-lg" autofocus required autocomplete="username"></div>
+        <div class="mb-4"><label class="form-label" for="p">Password</label><input id="p" name="password" type="password" class="form-control form-control-lg" required autocomplete="current-password"></div>
+        <button class="btn btn-primary btn-lg w-100">Sign in</button>
+      </form>
+      <div class="muted small text-center mt-4">PASS · WARN · BLOCK · fail-closed on every error</div>
+    </div></div>
+  </div>
+</div></div>
+{% endblock %}

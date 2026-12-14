@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Run #{{ run.id }}{% endblock %}
+{% block content %}
+<nav class="breadcrumb-sf mb-2"><a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/runs">Runs</a> / #{{ run.id }}</nav>
+{% set res = dec.result if dec else 'ERROR' %}
+<script type="application/json" id="live-data">{{ live_json|safe }}</script>
+<script type="application/json" id="scene-data">{{ scene_json|safe }}</script>
+<div class="hero d-{{ res }} mb-4 reveal">
+  <div class="hero-viz">
+    <canvas id="hero-radar" class="sf-radar" aria-label="Radar of this run's findings by category and severity"></canvas>
+    <div class="viz-chips">{% for sv in SEVERITIES %}{% if live.severity[sv] %}<span class="viz-chip sev-{{ sv }}"><b>{{ live.severity[sv] }}</b> {{ sv }}</span>{% endif %}{% endfor %}{% if not live.total %}<span class="viz-chip">No findings</span>{% endif %}</div>
+  </div>
+  <div class="hero-text">
+    <div class="eyebrow">Decision</div>
+    <h1>{{ res }}</h1>
+    <p class="mb-3">{% if res == 'ERROR' %}Integration error: fail-closed, the pipeline must not proceed.{% elif res == 'BLOCK' %}Delivery blocked by policy.{% elif res == 'WARN' %}Allowed, but needs review.{% else %}No blocking or warning rule triggered.{% endif %}</p>
+    <div class="meta">Commit <span class="mono">{{ run.commit_sha[:12] }}</span> on <strong>{{ run.branch }}</strong><br>
+      Policy v{{ dec.policy_version if dec else '-' }} · {{ run.received_at|dt }} UTC
+      {% if run.ci_run_url %}<br><a href="{{ run.ci_run_url }}" target="_blank" rel="noopener noreferrer">Open CI run</a>{% endif %}</div>
+    <div class="hero-actions mt-3 d-flex gap-2 flex-wrap">
+      <a class="btn btn-sm btn-primary" href="/runs/{{ run.id }}/report">Full report</a>
+      <a class="btn btn-sm btn-gold" href="/runs/{{ run.id }}/advisor">AI recommendations</a>
+      <a class="btn btn-sm btn-light" href="/runs/{{ run.id }}/evidence.json">Download evidence (JSON)</a>
+      <a class="btn btn-sm btn-light" href="/runs/{{ run.id }}/report.sarif">SARIF</a>
+      <a class="btn btn-sm btn-light" href="/runs/{{ run.id }}/findings.csv">CSV</a>
+    </div>
+  </div>
+</div>
+{% if adv and adv.content.actions %}
+<div class="card bento ai-card mb-3 reveal"><div class="card-body">
+  <div class="d-flex justify-content-between flex-wrap gap-2"><div class="kicker">AI advisor · top actions</div><a href="/runs/{{ run.id }}/advisor" class="small">Open the full plan →</a></div>
+  <p class="mb-2">{{ adv.content.summary }}</p>
+  {% for a in adv.content.actions[:3] %}<div class="mini-row"><span class="prio-badge">{{ a.priority }}</span> <strong>{{ a.title }}</strong> <span class="chip">effort {{ a.effort_label }}</span></div>{% endfor %}
+</div></div>
+{% endif %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <h2 class="h5">Why this decision</h2>
+    {% for r in (dec.reasons if dec else []) %}
+      <div class="reason reason-{{ r.type }} reveal">
+        {% if r.type in ('blocking','warning','excepted') %}{{ m.sev(r.severity) }} <span class="mono">{{ r.rule }}</span> ·
+          <a href="/findings/{{ r.finding_id }}">{{ r.message.split('] ',1)[1] if '] ' in r.message else r.message }}</a>
+          <div class="muted small">{{ r.rule_description }} · risk {{ r.risk }}</div>
+        {% else %}{{ r.message }}{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  <div class="col-lg-5">
+    <h2 class="h5">Scanners</h2>
+    <div class="card mb-3 reveal"><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Scanner</th><th>Status</th><th>Findings</th></tr></thead><tbody>
+      {% for rp in run.reports %}<tr><td>{{ rp.scanner }} <span class="muted small">{{ rp.version }}</span></td>
+        <td>{% if rp.status == 'ok' %}<span class="badge text-bg-success">ok</span>{% else %}<span class="badge text-bg-danger" title="{{ rp.message }}">error</span>{% endif %}</td>
+        <td>{{ rp.findings_count }}</td></tr>
+        {% if rp.meta %}<tr><td colspan="3" class="small muted">{% if rp.meta.get('files_scanned') is not none %}{{ rp.meta.files_scanned }} file(s) · {% endif %}{% if rp.meta.get('duration_s') is not none %}{{ rp.meta.duration_s }} s{% endif %}{% if rp.meta.get('target') %} · <span class="mono">{{ rp.meta.target }}</span>{% endif %}</td></tr>{% endif %}
+        {% if rp.message %}<tr><td colspan="3" class="small muted">{{ rp.message }}</td></tr>{% endif %}
+      {% else %}<tr><td colspan="3" class="muted">No report received.</td></tr>{% endfor %}
+    </tbody></table></div></div>
+    {% if dec and dec.summary %}{% set s = dec.summary %}
+    <h2 class="h5">Summary</h2>
+    <div class="card reveal"><div class="card-body small">
+      Total <strong>{{ s.total }}</strong> · new {{ s.new }} · persisting {{ s.persisting }} · reappeared {{ s.reappeared }} · resolved {{ s.resolved }} · excepted {{ s.excepted }}<br>
+      Highest risk score: <strong>{{ s.max_risk }}</strong>
+    </div></div>{% endif %}
+  </div>
+</div>
+<h2 class="h5 mt-4">Findings evaluated in this run ({{ rfs|length }})</h2>
+<div class="card reveal"><div class="table-responsive"><table class="table table-hover">
+  <thead><tr><th>Severity</th><th>Finding</th><th>Scanner</th><th>Location</th><th>Risk</th><th>Lifecycle</th><th>Rules</th></tr></thead><tbody>
+  {% for rf in rfs %}{% set f = rf.finding %}<tr>
+    <td>{{ m.sev(rf.severity) }}</td>
+    <td><a href="/findings/{{ f.id }}">{{ f.title }}</a>{% if rf.excepted %} <span class="badge text-bg-secondary">excepted</span>{% endif %}</td>
+    <td>{{ f.scanner }}</td><td class="mono">{{ f.location }}</td>
+    <td>{{ rf.risk_score }}</td><td>{{ rf.lifecycle }}</td><td class="mono">{{ rf.triggered_rules|join(', ') }}</td></tr>
+  {% else %}<tr><td colspan="7" class="empty">No finding.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

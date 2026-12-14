@@ -1,0 +1,7 @@
+{$SECUREFLOW_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8000
+	request_body {
+		max_size 12MB
+	}
+}

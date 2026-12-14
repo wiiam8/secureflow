@@ -1,0 +1,180 @@
+# SecureFlow bundled Semgrep rules for non-Python languages. Offline (no registry): JavaScript/TypeScript, Java, Go, PHP, Ruby, C#.
+rules:
+  - id: secureflow.js.eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval() / new Function() on dynamic data allows arbitrary code execution. Parse data (JSON.parse) instead.
+    metadata: {cwe: "CWE-95", confidence: HIGH}
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function($X)
+      - pattern-not: eval("...")
+  - id: secureflow.js.child-process-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: child_process.exec runs its argument in a shell. Use execFile/spawn with an argument array and never pass user input.
+    metadata: {cwe: "CWE-78", confidence: MEDIUM}
+    patterns:
+      - pattern-either:
+          - pattern: child_process.exec($X, ...)
+          - pattern: cp.exec($X, ...)
+      - pattern-not: $F("...", ...)
+  - id: secureflow.js.dom-xss
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Assigning dynamic data to innerHTML / document.write enables cross-site scripting. Use textContent or a sanitizer.
+    metadata: {cwe: "CWE-79", confidence: MEDIUM}
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: document.write($X)
+      - pattern-not: $EL.innerHTML = "..."
+  - id: secureflow.js.weak-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: MD5/SHA-1 are broken for security purposes. Use SHA-256 or better (and a password hash such as argon2/bcrypt for passwords).
+    metadata: {cwe: "CWE-327", confidence: HIGH}
+    pattern-either:
+      - pattern: crypto.createHash("md5")
+      - pattern: crypto.createHash("sha1")
+  - id: secureflow.js.tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS certificate verification is disabled (rejectUnauthorized false). Connections can be intercepted.
+    metadata: {cwe: "CWE-295", confidence: HIGH}
+    pattern: "{..., rejectUnauthorized: false, ...}"
+  - id: secureflow.java.runtime-exec
+    languages: [java]
+    severity: ERROR
+    message: Runtime.exec / ProcessBuilder with dynamic input can lead to command injection. Validate against an allow-list.
+    metadata: {cwe: "CWE-78", confidence: MEDIUM}
+    patterns:
+      - pattern-either:
+          - pattern: Runtime.getRuntime().exec($X)
+          - pattern: new ProcessBuilder($X, ...)
+      - pattern-not: Runtime.getRuntime().exec("...")
+  - id: secureflow.java.weak-hash
+    languages: [java]
+    severity: WARNING
+    message: MD5/SHA-1 are broken for security purposes. Use SHA-256 or better.
+    metadata: {cwe: "CWE-327", confidence: HIGH}
+    pattern-either:
+      - pattern: MessageDigest.getInstance("MD5")
+      - pattern: MessageDigest.getInstance("SHA-1")
+  - id: secureflow.java.sql-concat
+    languages: [java]
+    severity: ERROR
+    message: SQL built by string concatenation is injectable. Use PreparedStatement with bound parameters.
+    metadata: {cwe: "CWE-89", confidence: MEDIUM}
+    pattern-either:
+      - pattern: $S.executeQuery($Q + $X)
+      - pattern: $S.executeUpdate($Q + $X)
+      - pattern: $S.execute($Q + $X)
+  - id: secureflow.java.deserialization
+    languages: [java]
+    severity: ERROR
+    message: Java native deserialization of untrusted data can lead to remote code execution. Use a data format (JSON) or a strict allow-list filter.
+    metadata: {cwe: "CWE-502", confidence: MEDIUM}
+    pattern: new ObjectInputStream(...)
+  - id: secureflow.go.shell-exec
+    languages: [go]
+    severity: ERROR
+    message: exec.Command with a shell (sh -c / bash -c) and dynamic input allows command injection.
+    metadata: {cwe: "CWE-78", confidence: HIGH}
+    pattern-either:
+      - pattern: exec.Command("sh", "-c", $X)
+      - pattern: exec.Command("bash", "-c", $X)
+  - id: secureflow.go.tls-skip-verify
+    languages: [go]
+    severity: ERROR
+    message: InsecureSkipVerify disables TLS certificate validation.
+    metadata: {cwe: "CWE-295", confidence: HIGH}
+    pattern: "tls.Config{..., InsecureSkipVerify: true, ...}"
+  - id: secureflow.go.weak-hash
+    languages: [go]
+    severity: WARNING
+    message: MD5/SHA-1 are broken for security purposes. Use crypto/sha256 or better.
+    metadata: {cwe: "CWE-327", confidence: HIGH}
+    pattern-either:
+      - pattern: md5.New()
+      - pattern: md5.Sum(...)
+      - pattern: sha1.New()
+      - pattern: sha1.Sum(...)
+  - id: secureflow.go.sql-sprintf
+    languages: [go]
+    severity: ERROR
+    message: SQL built with fmt.Sprintf is injectable. Use placeholders ($1 / ?) and pass arguments separately.
+    metadata: {cwe: "CWE-89", confidence: MEDIUM}
+    pattern-either:
+      - pattern: $DB.Query(fmt.Sprintf(...))
+      - pattern: $DB.Exec(fmt.Sprintf(...))
+      - pattern: $DB.QueryRow(fmt.Sprintf(...))
+  - id: secureflow.php.code-exec
+    languages: [php]
+    severity: ERROR
+    message: eval / system / exec / shell_exec / passthru on dynamic data allows remote code or command execution.
+    metadata: {cwe: "CWE-94", confidence: HIGH}
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: system($X)
+          - pattern: exec($X)
+          - pattern: shell_exec($X)
+          - pattern: passthru($X)
+      - pattern-not: $F("...")
+  - id: secureflow.php.unserialize
+    languages: [php]
+    severity: ERROR
+    message: unserialize() on untrusted input enables object injection. Use json_decode.
+    metadata: {cwe: "CWE-502", confidence: HIGH}
+    pattern: unserialize($X)
+  - id: secureflow.php.weak-hash
+    languages: [php]
+    severity: WARNING
+    message: md5()/sha1() are broken for security purposes. Use password_hash() for passwords and hash('sha256') otherwise.
+    metadata: {cwe: "CWE-327", confidence: MEDIUM}
+    pattern-either:
+      - pattern: md5(...)
+      - pattern: sha1(...)
+  - id: secureflow.ruby.eval-system
+    languages: [ruby]
+    severity: ERROR
+    message: eval / system / exec with dynamic input allows code or command injection.
+    metadata: {cwe: "CWE-95", confidence: MEDIUM}
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: system($X)
+          - pattern: exec($X)
+      - pattern-not: $F("...")
+  - id: secureflow.ruby.unsafe-deserialization
+    languages: [ruby]
+    severity: ERROR
+    message: Marshal.load / YAML.load on untrusted data can execute arbitrary code. Use JSON or YAML.safe_load.
+    metadata: {cwe: "CWE-502", confidence: HIGH}
+    pattern-either:
+      - pattern: Marshal.load($X)
+      - pattern: YAML.load($X)
+  - id: secureflow.csharp.binaryformatter
+    languages: [csharp]
+    severity: ERROR
+    message: BinaryFormatter is insecure by design (arbitrary code execution on untrusted data). Use System.Text.Json.
+    metadata: {cwe: "CWE-502", confidence: HIGH}
+    pattern: new BinaryFormatter()
+  - id: secureflow.csharp.weak-hash
+    languages: [csharp]
+    severity: WARNING
+    message: MD5/SHA-1 are broken for security purposes. Use SHA-256 or better.
+    metadata: {cwe: "CWE-327", confidence: HIGH}
+    pattern-either:
+      - pattern: MD5.Create()
+      - pattern: SHA1.Create()
+  - id: secureflow.csharp.process-start
+    languages: [csharp]
+    severity: WARNING
+    message: Process.Start with dynamic input can lead to command injection.
+    metadata: {cwe: "CWE-78", confidence: MEDIUM}
+    patterns:
+      - pattern: Process.Start($X, ...)
+      - pattern-not: Process.Start("...", ...)

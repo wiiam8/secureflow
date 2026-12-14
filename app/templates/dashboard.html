@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Security overview{% endblock %}
+{% block content %}
+<script type="application/json" id="live-data">{{ live_json|safe }}</script>
+<script type="application/json" id="chart-data">{{ chart_json|safe }}</script>
+<section class="bento-hero reveal">
+  <div class="eyebrow-pill"><span class="dot-live"></span> SECURITY OVERVIEW · <span data-clock>--:--:--</span></div>
+  <h1>Ship with confidence.<br><span class="accent">Decide before you deploy.</span></h1>
+  <p class="lead-sm">Every commit is scanned, scored and judged against your policy. The AI advisor tells you what to fix first, the forecast shows where the next incident is coming from.</p>
+  <div class="d-flex gap-2 justify-content-center flex-wrap">
+    {% if perm.can_create_project(user) %}<a href="/projects/new" class="btn btn-primary btn-lg">New project →</a>{% endif %}
+    <a href="#projects" class="btn btn-outline-light btn-lg">Explore projects</a>
+  </div>
+</section>
+
+<div class="row g-3 mb-3">
+  {% for val, lab, cls in [(totals.projects,'Projects',''),(totals.open,'Open findings',''),(totals.crit_high,'Critical + High','trend-up'),(totals.overdue,'Overdue (SLA)','trend-up'),(totals.blocked,'Blocked now','trend-up')] %}
+  <div class="col-6 col-lg"><div class="card bento kpi reveal"><div class="card-body"><div class="kicker">{{ lab }}</div><div class="kpi-num {{ cls if val }}" data-count="{{ val }}">{{ val }}</div></div></div></div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-5"><div class="card bento h-100 reveal"><div class="card-body"><div class="kicker">Threat radar</div>
+    <canvas id="hero-radar" class="sf-radar" aria-label="Radar of open findings"></canvas>
+    <div class="sf-legend">{% for sv in SEVERITIES %}<span><i class="{{ sv }}"></i>{{ sv }}</span>{% endfor %}</div></div></div></div>
+  <div class="col-lg-7">
+    <div class="row g-3 h-100">
+      <div class="col-12"><div class="card bento reveal sf-pipe"><div class="card-body"><div class="d-flex justify-content-between flex-wrap gap-2"><div class="kicker">Live pipeline · commit → decision</div>
+        <div class="sf-tally" data-pipe-tally><span class="p"><i></i>PASS <b data-k="PASS">0</b></span><span class="w"><i></i>WARN <b data-k="WARN">0</b></span><span class="b"><i></i>BLOCK <b data-k="BLOCK">0</b></span></div></div>
+        <canvas id="flow-canvas" aria-label="Animated pipeline"></canvas></div></div></div>
+      <div class="col-md-6"><div class="card bento reveal"><div class="card-body"><div class="kicker">Open findings pulse</div><div class="chart-box"><canvas id="chart-pulse"></canvas></div></div></div></div>
+      <div class="col-md-6"><div class="card bento reveal"><div class="card-body"><div class="kicker">Gate decisions</div><div class="chart-box"><canvas id="chart-decisions"></canvas></div></div></div></div>
+    </div>
+  </div>
+</div>
+
+{% if recent %}
+<div class="sf-ticker mb-4"><div class="sf-ticker-track">{% for r in recent %}<a href="/runs/{{ r.id }}" class="sf-tk"><em class="{{ r.decision.result if r.decision else 'ERROR' }}">{{ r.decision.result if r.decision else 'ERROR' }}</em> {{ r.project.name }} · #{{ r.id }} · {{ r.commit_sha[:7] }} · {{ r.branch }}</a>{% endfor %}</div></div>
+{% endif %}
+
+<div class="d-flex justify-content-between align-items-end mt-4 mb-3" id="projects"><div><div class="kicker">Your workspace</div><h2 class="h3 mb-0">Security portfolio</h2></div>{% if perm.can_create_project(user) %}<a href="/projects/new" class="btn btn-outline-light">+ New project</a>{% endif %}</div>
+{% if not cards %}<div class="card bento reveal"><div class="card-body text-center py-5"><h3>Your security workspace starts here.</h3><p class="muted">{% if perm.can_create_project(user) %}Create a project, connect its pipeline with a token, or upload a ZIP to scan any language.{% else %}Ask an administrator to add you to a project.{% endif %}</p>{% if perm.can_create_project(user) %}<a href="/projects/new" class="btn btn-primary">Create your first project</a>{% endif %}</div></div>{% endif %}
+<div class="row g-3">{% for c in cards %}<div class="col-md-6 col-xl-4"><article class="card bento h-100 reveal"><div class="card-body">
+  <div class="d-flex justify-content-between align-items-center mb-2"><span class="chip">Tier {{ c.project.criticality }}</span>{{ m.decision(c.last.decision.result if c.last and c.last.decision else None) }}</div>
+  <a class="h5 d-block mb-1" href="/projects/{{ c.project.id }}">{{ c.project.name }}</a>
+  <div class="muted small mb-2">{% if c.last %}Last run {{ c.last.received_at|dt }} · <span class="mono">{{ c.last.commit_sha[:8] }}</span> on {{ c.last.branch }}{% else %}No pipeline run received yet{% endif %}</div>
+  <canvas class="spark" data-values="{{ c.spark|tojson|forceescape }}" aria-label="Findings trend"></canvas>
+  <div class="d-flex gap-4 mt-3"><div><strong data-count="{{ c.ov.open_total }}">{{ c.ov.open_total }}</strong><div class="muted small">Open</div></div><div><strong data-count="{{ c.ov.by_severity['Critical'] + c.ov.by_severity['High'] }}">{{ c.ov.by_severity['Critical'] + c.ov.by_severity['High'] }}</strong><div class="muted small">Crit + High</div></div><div><strong data-count="{{ c.ov.overdue }}">{{ c.ov.overdue }}</strong><div class="muted small">Overdue</div></div></div>
+  <div class="d-flex gap-3 mt-3 small"><a href="/projects/{{ c.project.id }}">Overview ↗</a><a href="/projects/{{ c.project.id }}/outlook">Resilience ↗</a>{% if c.last %}<a href="/runs/{{ c.last.id }}/advisor">AI advice ↗</a>{% endif %}</div>
+</div></article></div>{% endfor %}</div>
+{% endblock %}
